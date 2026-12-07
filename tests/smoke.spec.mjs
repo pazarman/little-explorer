@@ -552,6 +552,78 @@ test("Fill It Up! pours water and teaches capacity", async ({ page }) => {
   expect(errors, "console/page errors in Fill It Up!:\n" + errors.join("\n")).toEqual([]);
 });
 
+test("Shape Drop fits pieces, tiers up, and rescues a passive player", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.addInitScript(SKIP_INTRO);
+  await page.goto("/index.html?test=1");
+
+  await page.evaluate(() => startLevel("shapedrop"));
+  await expect(page.locator("#game")).toBeVisible();
+
+  // Tier 0: three distinct shapes, one hole each, and the scene kit (not a bare gradient)
+  await page.evaluate(() => { state.busy = false; state.tier = 0; state.round = 0; shapedropLevel.clearNudge(); shapedropLevel.startRound(); });
+  await expect(page.locator(".shd-hole")).toHaveCount(3);
+  await expect(page.locator(".shd-piece")).toHaveCount(3);
+  await expect(page.locator("#playArea .sc-scene")).toBeVisible();
+  expect(await page.locator("#instruction").textContent()).toContain("🔷");
+
+  // A full round completes when every piece is placed in its matching hole.
+  const done = await page.evaluate(() => {
+    shapedropLevel.clearNudge();                       // drive placement deterministically
+    const before = state.round;
+    shapedropLevel.pieces.slice().forEach(p => {
+      const hole = shapedropLevel.matchHole(p.dataset.key, p.dataset.size);
+      shapedropLevel.placeInto(p, hole, null);
+    });
+    return { remaining: shapedropLevel.remaining, before };
+  });
+  expect(done.remaining).toBe(0);
+
+  // A wrong hole is a harmless miss that never ends the game, and escalates a hint.
+  const miss = await page.evaluate(() => {
+    state.busy = false; state.tier = 0; state.round = 0; shapedropLevel.startRound(); shapedropLevel.clearNudge();
+    const piece = shapedropLevel.pieces[0];
+    const wrong = shapedropLevel.holes.find(h => h.dataset.key !== piece.dataset.key);
+    // simulate a release centred over the wrong hole
+    const r = wrong.getBoundingClientRect();
+    const fakeEv = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    // place the piece over the wrong hole first so centerOf() reads that spot
+    piece.style.position = "fixed"; piece.style.left = r.left + "px"; piece.style.top = r.top + "px";
+    piece.style.width = r.width + "px"; piece.style.height = r.height + "px";
+    shapedropLevel.release(piece, fakeEv, { moved: true, reset() {} });
+    shapedropLevel.release(piece, fakeEv, { moved: true, reset() {} });
+    return { mistakes: shapedropLevel.mistakes, hinted: document.querySelectorAll(".shd-hole.hint-highlight").length };
+  });
+  expect(miss.mistakes).toBeGreaterThanOrEqual(2);
+  expect(miss.hinted).toBeGreaterThan(0);              // the correct hole glows by the 2nd miss
+
+  // Tier 2 brings two sizes of the same shapes — form AND size must agree.
+  const t2 = await page.evaluate(() => {
+    state.busy = false; state.tier = 2; state.round = 0; shapedropLevel.startRound(); shapedropLevel.clearNudge();
+    const sizes = shapedropLevel.holes.map(h => h.dataset.size).sort();
+    return { holes: shapedropLevel.holes.length, sizeMatters: shapedropLevel.sizeMatters, sizes };
+  });
+  expect(t2.holes).toBe(4);
+  expect(t2.sizeMatters).toBe(true);
+  expect(t2.sizes).toContain("lg");
+  expect(t2.sizes).toContain("sm");
+
+  // A passive player is rescued: with nobody touching the screen, the assist fills a
+  // hole on its own so the round can never stall. Drive its nudges by hand.
+  const rescued = await page.evaluate(() => {
+    state.busy = false; state.tier = 0; state.round = 0; shapedropLevel.startRound(); shapedropLevel.clearNudge();
+    const start = shapedropLevel.remaining;
+    shapedropLevel.nudge();   // first nudge: visible hint only
+    shapedropLevel.nudge();   // still quiet: the buddy demonstrates one fit
+    return { start, after: shapedropLevel.remaining, filled: document.querySelectorAll(".shd-hole.shd-filled").length };
+  });
+  expect(rescued.after).toBeLessThan(rescued.start);   // the assist placed a piece
+  expect(rescued.filled).toBeGreaterThan(0);
+
+  await page.evaluate(() => { shapedropLevel.clearNudge(); showHub(); });
+  expect(errors, "console/page errors in Shape Drop:\n" + errors.join("\n")).toEqual([]);
+});
+
 test("Zoo Pop surfaces animals and scores only the named target", async ({ page }) => {
   const errors = watchErrors(page);
   await page.addInitScript(SKIP_INTRO);
@@ -883,7 +955,7 @@ test("Five Senses matches an object to the right sense and advances", async ({ p
 // Pin the exact order so a reshuffle fails here instead of on her screen.
 const WORLD_ORDER = {
   num: ["snow", "bike", "pasta", "rocket", "dragon", "fuelup", "hippo"],
-  shape: ["ocean", "pizza", "trace", "icecream", "eggcatch"],
+  shape: ["ocean", "pizza", "trace", "icecream", "eggcatch", "shapedrop"],
   brain: ["memory", "cups", "pattern", "sort", "sortkind", "nightday", "measure",
           "runway", "feelings", "scavenger", "letternames", "senses", "pour"],
   animal: ["music", "whosays", "dino", "body", "dolphin", "meerkat", "monkey"],
@@ -931,7 +1003,7 @@ test("the registry is complete and self-consistent", async ({ page }) => {
   expect(r.missingMeta).toEqual([]);
   expect(r.badLevel).toEqual([]);
   expect(r.levelless.sort()).toEqual(["dressup", "paint", "story"]);
-  expect(r.count).toBe(39);
+  expect(r.count).toBe(40);
   expect(errors).toEqual([]);
 });
 
@@ -1862,7 +1934,7 @@ test("no game squats on the scene kit's class prefix", async () => {
 // kit now — either the static layers or, in a scrolling game, its tileable strip. Leave
 // this at the full count; it exists so a refactor can't quietly strip scenery back out,
 // and a new game that ships without a background fails here.
-const SCENERY_FLOOR = 36;
+const SCENERY_FLOOR = 37;
 
 test("scenery coverage never goes backwards", async ({ page }) => {
   const errors = watchErrors(page);

@@ -45,6 +45,7 @@
   body.theme-cups     { background:linear-gradient(#ffd98a, #f7b267 55%, #e07a5f); }
   body.theme-nightday { background:linear-gradient(165deg, #87ceeb 0%, #4a7fbf 40%, #1a3366 100%); }
   body.theme-measure { background:linear-gradient(#bfe8ff, #eaf7d8 55%, #cdeec0); }
+  body.theme-shapedrop { background:linear-gradient(#ffe7a8, #c7eec0 52%, #8fd6e8); }
 
   .screen { position:absolute; inset:0; display:flex; flex-direction:column;
             align-items:center; justify-content:center; padding:2vmin;
@@ -689,6 +690,28 @@
   .sk-item { border:none; background:none; touch-action:none; line-height:1; font-size:clamp(36px,9vmin,64px);
              filter:drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
   .sk-item.on-plate { font-size:clamp(26px,6vmin,46px); pointer-events:none; animation:land .4s ease; }
+
+  /* ----- Shape Drop (drag each piece into its matching cutout hole) ----- */
+  .shd-stage { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; }
+  .shd-board { flex:1; display:flex; flex-wrap:wrap; gap:3vmin; justify-content:center; align-content:center;
+               padding:3vmin 2vmin 1vmin; }
+  .shd-hole { display:flex; align-items:center; justify-content:center; border-radius:18px;
+              background:rgba(80,70,50,.20); box-shadow:inset 0 3px 8px rgba(0,0,0,.18); }
+  .shd-hole.shd-md { width:clamp(90px,21vmin,150px); height:clamp(90px,21vmin,150px); }
+  .shd-hole.shd-lg { width:clamp(100px,24vmin,170px); height:clamp(100px,24vmin,170px); }
+  .shd-hole.shd-sm { width:clamp(62px,15vmin,104px); height:clamp(62px,15vmin,104px); }
+  .shd-hole.shd-filled { background:rgba(255,255,255,.14); box-shadow:none; }
+  .shd-tray { display:flex; flex-wrap:wrap; gap:2.6vmin; justify-content:center; align-items:center;
+              padding:1.8vmin 2vmin 2.6vmin; min-height:clamp(70px,16vmin,120px);
+              background:rgba(255,255,255,.22); border-radius:22px 22px 0 0; }
+  .shd-piece { border:none; background:none; padding:0; cursor:pointer; touch-action:none; line-height:1;
+               filter:drop-shadow(0 3px 3px rgba(0,0,0,.28)); display:flex; }
+  .shd-piece.shd-md { width:clamp(72px,17vmin,120px); height:clamp(72px,17vmin,120px); }
+  .shd-piece.shd-lg { width:clamp(84px,20vmin,142px); height:clamp(84px,20vmin,142px); }
+  .shd-piece.shd-sm { width:clamp(56px,13vmin,90px);  height:clamp(56px,13vmin,90px); }
+  .shd-piece.on-plate { pointer-events:none; animation:land .4s ease; width:92%; height:92%;
+                        filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .shd-svg { width:100%; height:100%; display:block; }
   .pattern-row { position:absolute; top:14%; left:0; width:100%; display:flex; gap:1.4vmin; flex-wrap:wrap;
                  justify-content:center; align-items:center; z-index:3; padding:0 2vmin; }
   .patcell { width:clamp(40px,9vmin,76px); height:clamp(40px,9vmin,76px); border-radius:16px;
@@ -1105,6 +1128,7 @@
     .mem-card.matched { animation: none !important; }
     .popped { animation: none !important; opacity: 0 !important; }
     .landed { animation: none !important; }
+    .shd-piece.on-plate { animation: none !important; }
     .floater { animation: none !important; opacity: 0 !important; }
     .count-badge.bump, .yum-badge.bump, .count-num.bump { animation: none !important; }
     .mkey.glow, .numkey.glow { animation: none !important; background: #ffeeaa !important; }
