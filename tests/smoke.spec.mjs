@@ -552,6 +552,77 @@ test("Fill It Up! pours water and teaches capacity", async ({ page }) => {
   expect(errors, "console/page errors in Fill It Up!:\n" + errors.join("\n")).toEqual([]);
 });
 
+test("Shape Drop fits pieces into matching holes and rescues a passive player", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.addInitScript(SKIP_INTRO);
+  await page.goto("/index.html?test=1");
+
+  await page.evaluate(() => startLevel("shapedrop"));
+  await expect(page.locator("#game")).toBeVisible();
+
+  // Tier 0: three maximally-distinct shapes, one obvious hole each, drawn on the scene kit
+  await page.evaluate(() => { state.tier = 0; state.round = 0; shapedropLevel.startRound(); });
+  await expect(page.locator(".sd-piece")).toHaveCount(3);
+  await expect(page.locator(".sd-hole")).toHaveCount(3);
+  await expect(page.locator("#playArea .sc-scene")).toBeVisible();     // scene kit, not a bare gradient
+  const instr = await page.locator("#instruction").textContent();
+  expect(instr).toContain("🧩");
+
+  // Seating a piece in its matching hole fills the hole; filling all of them finishes the round
+  const fit = await page.evaluate(() => {
+    const lvl = shapedropLevel;
+    for (const p of lvl.pieces.slice()) {
+      const el = lvl._pieceEls[p.id];
+      const hole = lvl._holeList.find(h => !h.dataset.taken && h.dataset.key === p.key);
+      lvl.seat(p, el, hole);
+    }
+    return { placed: lvl.placed, filled: document.querySelectorAll(".sd-hole.sd-filled").length, done: lvl.done };
+  });
+  expect(fit.placed).toBe(3);                 // every piece found its home
+  expect(fit.filled).toBe(3);                 // every hole is filled
+  expect(fit.done).toBe(true);                // the round completed
+
+  // Dropping a piece on the WRONG-shaped hole counts a miss but never fails the child
+  const miss = await page.evaluate(() => {
+    state.busy = false; state.tier = 0; state.round = 0; shapedropLevel.startRound();
+    const lvl = shapedropLevel;
+    const p = lvl.pieces[0];
+    const wrongHole = lvl._holeList.find(h => h.dataset.key !== p.key);
+    const before = lvl.misses;
+    lvl.wrong(p, lvl._pieceEls[p.id], wrongHole);
+    return { miss: lvl.misses - before, seated: !!lvl._pieceEls[p.id].dataset.seated, done: lvl.done };
+  });
+  expect(miss.miss).toBe(1);                  // the wrong hole registered a gentle miss
+  expect(miss.seated).toBe(false);            // the piece floated home, not placed
+  expect(miss.done).toBe(false);              // no fail state
+
+  // Passive-player rescue: autoPlace seats the next unplaced piece so progress never stalls
+  const rescue = await page.evaluate(() => {
+    state.busy = false; state.tier = 0; state.round = 0; shapedropLevel.startRound();
+    const before = shapedropLevel.placed;
+    shapedropLevel.autoPlace();
+    return { before, after: shapedropLevel.placed };
+  });
+  expect(rescue.after).toBeGreaterThan(rescue.before);
+
+  // Tier 1 = four distinct shapes; tier 2 = two shapes each in two sizes (form AND size must match)
+  const tiers = await page.evaluate(() => {
+    state.busy = false; state.tier = 1; state.round = 0; shapedropLevel.startRound();
+    const t1 = { n: shapedropLevel.pieces.length, shapes: new Set(shapedropLevel.pieces.map(p => p.shape)).size };
+    state.tier = 2; shapedropLevel.startRound();
+    const sizes = new Set(shapedropLevel.pieces.map(p => p.size));
+    const t2 = { n: shapedropLevel.pieces.length, shapes: new Set(shapedropLevel.pieces.map(p => p.shape)).size, sizes: [...sizes].sort().join(",") };
+    return { t1, t2 };
+  });
+  expect(tiers.t1.n).toBe(4);
+  expect(tiers.t1.shapes).toBe(4);            // four different shapes
+  expect(tiers.t2.n).toBe(4);
+  expect(tiers.t2.shapes).toBe(2);            // two shapes...
+  expect(tiers.t2.sizes).toBe("lg,sm");       // ...each in a big and a small copy
+
+  expect(errors, "console/page errors in Shape Drop:\n" + errors.join("\n")).toEqual([]);
+});
+
 test("Zoo Pop surfaces animals and scores only the named target", async ({ page }) => {
   const errors = watchErrors(page);
   await page.addInitScript(SKIP_INTRO);
@@ -883,7 +954,7 @@ test("Five Senses matches an object to the right sense and advances", async ({ p
 // Pin the exact order so a reshuffle fails here instead of on her screen.
 const WORLD_ORDER = {
   num: ["snow", "bike", "pasta", "rocket", "dragon", "fuelup", "hippo"],
-  shape: ["ocean", "pizza", "trace", "icecream", "eggcatch"],
+  shape: ["ocean", "pizza", "trace", "icecream", "eggcatch", "shapedrop"],
   brain: ["memory", "cups", "pattern", "sort", "sortkind", "nightday", "measure",
           "runway", "feelings", "scavenger", "letternames", "senses", "pour"],
   animal: ["music", "whosays", "dino", "body", "dolphin", "meerkat", "monkey"],
@@ -931,7 +1002,7 @@ test("the registry is complete and self-consistent", async ({ page }) => {
   expect(r.missingMeta).toEqual([]);
   expect(r.badLevel).toEqual([]);
   expect(r.levelless.sort()).toEqual(["dressup", "paint", "story"]);
-  expect(r.count).toBe(39);
+  expect(r.count).toBe(40);
   expect(errors).toEqual([]);
 });
 
@@ -1862,7 +1933,7 @@ test("no game squats on the scene kit's class prefix", async () => {
 // kit now — either the static layers or, in a scrolling game, its tileable strip. Leave
 // this at the full count; it exists so a refactor can't quietly strip scenery back out,
 // and a new game that ships without a background fails here.
-const SCENERY_FLOOR = 36;
+const SCENERY_FLOOR = 37;
 
 test("scenery coverage never goes backwards", async ({ page }) => {
   const errors = watchErrors(page);
